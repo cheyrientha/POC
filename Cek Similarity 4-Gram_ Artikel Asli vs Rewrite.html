@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cek Similarity 4-Gram: Artikel Asli vs Rewrite</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --card:#fff; --ink:#1b1f24; --mute:#5f6b7a; --line:#e2e6ec;
+    --accent:#2f5bea; --mark:#ffe08a; --ok:#1f9d55; --warn:#d98a00; --bad:#d64545;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#14171c; --card:#1c2027; --ink:#e8ebf0; --mute:#97a3b3; --line:#2b313b; --accent:#7b9bff; --mark:#6b5a14; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .wrap{max-width:1100px;margin:0 auto;padding:24px 16px 48px}
+  h1{font-size:22px;margin:0 0 4px}
+  .sub{color:var(--mute);margin:0 0 20px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media (max-width:760px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+  label{display:flex;justify-content:space-between;font-weight:600;margin-bottom:8px}
+  label span{font-weight:400;color:var(--mute);font-size:13px}
+  textarea{width:100%;min-height:260px;resize:vertical;border:1px solid var(--line);border-radius:8px;padding:10px;background:transparent;color:inherit;font:inherit}
+  textarea:focus,input[type=text]:focus{outline:2px solid var(--accent);outline-offset:0}
+  input[type=text]{width:100%;border:1px solid var(--line);border-radius:8px;padding:10px;background:transparent;color:inherit;font:inherit}
+  textarea.short{min-height:84px}
+  h3{font-size:15px;margin:0 0 10px}
+  label{margin-top:12px}
+  h3 + label{margin-top:0}
+  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+  th{color:var(--mute);font-weight:600;font-size:13px}
+  td.pc{font-weight:700;font-size:18px}
+  .pill{display:inline-block;height:8px;border-radius:99px;background:var(--accent);vertical-align:middle}
+  .actions{display:flex;gap:10px;margin:16px 0;flex-wrap:wrap}
+  button{border:0;border-radius:8px;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer}
+  .primary{background:var(--accent);color:#fff}
+  .ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+  #result{display:none}
+  .score{display:flex;gap:24px;align-items:center;flex-wrap:wrap}
+  .big{font-size:52px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+  .bar{flex:1;min-width:220px}
+  .track{height:12px;background:var(--line);border-radius:99px;overflow:hidden}
+  .fill{height:100%;width:0;background:var(--accent);transition:width .4s}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:16px}
+  .stat{border:1px solid var(--line);border-radius:8px;padding:10px}
+  .stat b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+  .stat small{color:var(--mute)}
+  .note{color:var(--mute);font-size:13px;margin-top:12px}
+  .view{white-space:pre-wrap;word-wrap:break-word;border:1px solid var(--line);border-radius:8px;padding:10px;max-height:340px;overflow:auto}
+  mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
+  h2{font-size:16px;margin:20px 0 8px}
+  details{margin-top:14px}
+  summary{cursor:pointer;font-weight:600}
+  ol{margin:8px 0 0;padding-left:22px;max-height:260px;overflow:auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+  code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Cek Similarity 4-Gram</h1>
+  <p class="sub">Bandingkan artikel asli dengan hasil rewrite AI. Skor = persen 4-gram artikel asli yang masih muncul di rewrite.</p>
+
+  <div class="grid">
+    <div class="card">
+      <h3>Asli</h3>
+      <label for="tOrig">Judul <span id="cTO">0 kata</span></label>
+      <input type="text" id="tOrig" placeholder="Judul asli…">
+      <label for="dOrig">Shortdesc <span id="cDO">0 kata</span></label>
+      <textarea id="dOrig" class="short" placeholder="Short description asli…"></textarea>
+      <label for="orig">Artikel <span id="cOrig">0 kata</span></label>
+      <textarea id="orig" placeholder="Tempel artikel asli di sini…"></textarea>
+    </div>
+    <div class="card">
+      <h3>Rewrite</h3>
+      <label for="tRew">Judul <span id="cTR">0 kata</span></label>
+      <input type="text" id="tRew" placeholder="Judul rewrite…">
+      <label for="dRew">Shortdesc <span id="cDR">0 kata</span></label>
+      <textarea id="dRew" class="short" placeholder="Short description rewrite…"></textarea>
+      <label for="rew">Artikel <span id="cRew">0 kata</span></label>
+      <textarea id="rew" placeholder="Tempel hasil rewrite di sini…"></textarea>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="primary" id="go">Cek Similarity</button>
+    <button class="ghost" id="clear">Kosongkan</button>
+  </div>
+
+  <div id="result">
+    <div class="card">
+      <b>Ringkasan per bagian</b>
+      <table>
+        <thead><tr><th>Bagian</th><th>Coverage</th><th>4-gram asli</th><th>4-gram rewrite</th><th>Sama</th></tr></thead>
+        <tbody id="sumBody"></tbody>
+      </table>
+      <p class="note">Judul dan shortdesc biasanya pendek. Jika teks asli kurang dari 4 kata, tidak ada 4-gram sehingga hasilnya 0% (sesuai rumus). Setiap bagian dihitung terpisah.</p>
+    </div>
+    <h2>Detail artikel</h2>
+    <div class="card">
+      <div class="score">
+        <div class="big" id="pct">0%</div>
+        <div class="bar">
+          <div><b>Coverage 4-gram</b> <span style="color:var(--mute)">(asli → rewrite)</span></div>
+          <div class="track"><div class="fill" id="fill"></div></div>
+        </div>
+      </div>
+      <div class="stats">
+        <div class="stat"><b id="sO">0</b><small>4-gram unik artikel asli</small></div>
+        <div class="stat"><b id="sR">0</b><small>4-gram unik rewrite</small></div>
+        <div class="stat"><b id="sI">0</b><small>4-gram yang sama (irisan)</small></div>
+        <div class="stat"><b id="sRev">0%</b><small>Kebalikan: rewrite → asli (info tambahan)</small></div>
+      </div>
+      <p class="note">Rumus: <code>round(|asli ∩ rewrite| / |asli| × 100, 2)</code>. Teks di-lowercase, token = kata 2+ karakter (sama dengan <code>CountVectorizer</code> default), n-gram biner (duplikat dihitung sekali).</p>
+    </div>
+
+    <h2>Bagian yang sama (disorot)</h2>
+    <div class="grid">
+      <div class="card"><b>Asli</b><div class="view" id="vO"></div></div>
+      <div class="card"><b>Rewrite</b><div class="view" id="vR"></div></div>
+    </div>
+
+    <details class="card">
+      <summary>Daftar 4-gram yang sama (<span id="listCount">0</span>)</summary>
+      <ol id="list"></ol>
+    </details>
+  </div>
+</div>
+
+<script>
+/*CORE*/
+// Setara CountVectorizer(analyzer="word", ngram_range=(4,4), binary=True)
+// token_pattern default sklearn: r"(?u)\b\w\w+\b"  → run karakter kata sepanjang >= 2
+function tokenize(text){
+  const s = String(text).toLowerCase();
+  const re = /[\p{L}\p{N}_]{2,}/gu;
+  const out = []; let m;
+  while ((m = re.exec(s)) !== null) out.push({w:m[0], start:m.index, end:m.index + m[0].length});
+  return out;
+}
+function gramsOf(tokens){
+  const g = new Map(); // gram -> daftar indeks token awal
+  for (let i = 0; i + 4 <= tokens.length; i++){
+    const key = tokens[i].w + ' ' + tokens[i+1].w + ' ' + tokens[i+2].w + ' ' + tokens[i+3].w;
+    if (!g.has(key)) g.set(key, []);
+    g.get(key).push(i);
+  }
+  return g;
+}
+function fourgramSets(o, r){
+  if (!o || !r) return {tokO:[], tokR:[], gO:new Map(), gR:new Map()};
+  const tokO = tokenize(o), tokR = tokenize(r);
+  const gO = gramsOf(tokO), gR = gramsOf(tokR);
+  // sklearn: jika kedua dokumen tanpa 4-gram -> exception -> set kosong
+  if (gO.size === 0 && gR.size === 0) return {tokO, tokR, gO:new Map(), gR:new Map()};
+  return {tokO, tokR, gO, gR};
+}
+function coverage(setA, setB){
+  const total = setA.size;
+  if (total === 0) return 0;
+  let inter = 0;
+  for (const k of setA.keys()) if (setB.has(k)) inter++;
+  return Math.round(inter / total * 100 * 100) / 100;
+}
+/*ENDCORE*/
+
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+function wordCount(t){ return tokenize(t).length; }
+[['orig','cOrig'],['rew','cRew'],['tOrig','cTO'],['tRew','cTR'],['dOrig','cDO'],['dRew','cDR']].forEach(([i,c]) =>
+  $(i).addEventListener('input', () => $(c).textContent = wordCount($(i).value) + ' kata'));
+
+function summaryRow(name, o, r){
+  const {gO, gR} = fourgramSets(o, r);
+  let inter = 0; for (const k of gO.keys()) if (gR.has(k)) inter++;
+  const pct = coverage(gO, gR);
+  const empty = !o || !r;
+  return '<tr><td>' + name + '</td><td class="pc">' + (empty ? '—' : pct.toFixed(2) + '%') +
+    (empty ? '' : ' <span class="pill" style="width:' + Math.round(Math.min(100, pct) * 0.6) + 'px"></span>') +
+    '</td><td>' + gO.size + '</td><td>' + gR.size + '</td><td>' + inter + '</td></tr>';
+}
+
+function highlight(text, tokens, grams, other){
+  const covered = new Array(tokens.length).fill(false);
+  for (const [k, idxs] of grams){
+    if (!other.has(k)) continue;
+    for (const i of idxs) for (let j = i; j < i + 4; j++) covered[j] = true;
+  }
+  const lower = String(text);
+  let html = '', pos = 0, i = 0;
+  while (i < tokens.length){
+    if (!covered[i]){ i++; continue; }
+    let j = i;
+    while (j + 1 < tokens.length && covered[j+1]) j++;
+    html += esc(lower.slice(pos, tokens[i].start)) + '<mark>' + esc(lower.slice(tokens[i].start, tokens[j].end)) + '</mark>';
+    pos = tokens[j].end; i = j + 1;
+  }
+  return html + esc(lower.slice(pos));
+}
+
+function run(){
+  const o = $('orig').value, r = $('rew').value;
+  const {tokO, tokR, gO, gR} = fourgramSets(o, r);
+  const pct = coverage(gO, gR);
+  let inter = [];
+  for (const k of gO.keys()) if (gR.has(k)) inter.push(k);
+  $('pct').textContent = pct.toFixed(2) + '%';
+  $('fill').style.width = Math.min(100, pct) + '%';
+  $('fill').style.background = pct >= 50 ? 'var(--bad)' : pct >= 20 ? 'var(--warn)' : 'var(--ok)';
+  $('sO').textContent = gO.size; $('sR').textContent = gR.size; $('sI').textContent = inter.length;
+  $('sRev').textContent = coverage(gR, gO).toFixed(2) + '%';
+  $('vO').innerHTML = highlight(o, tokO, gO, gR);
+  $('vR').innerHTML = highlight(r, tokR, gR, gO);
+  $('listCount').textContent = inter.length;
+  $('list').innerHTML = inter.slice(0, 300).map(k => '<li>' + esc(k) + '</li>').join('') +
+    (inter.length > 300 ? '<li>… dan ' + (inter.length - 300) + ' lainnya</li>' : '');
+  $('sumBody').innerHTML =
+    summaryRow('Judul', $('tOrig').value, $('tRew').value) +
+    summaryRow('Shortdesc', $('dOrig').value, $('dRew').value) +
+    summaryRow('Artikel', o, r);
+  $('result').style.display = 'block';
+  $('result').scrollIntoView({behavior:'smooth', block:'start'});
+}
+$('go').addEventListener('click', run);
+$('clear').addEventListener('click', () => {
+  ['orig','rew','tOrig','tRew','dOrig','dRew'].forEach(i => $(i).value = '');
+  ['cOrig','cRew','cTO','cTR','cDO','cDR'].forEach(c => $(c).textContent = '0 kata');
+  $('result').style.display = 'none';
+});
+</script>
+</body>
+</html>
